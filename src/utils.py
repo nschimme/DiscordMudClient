@@ -148,6 +148,30 @@ EMOJI_MAP = {
     "👎": "-1"
 }
 
+def suppress_discord_mentions(text: str) -> str:
+    """Neutralize Discord mention syntax in server-controlled text."""
+    return re.sub(r'(?<!\u200b)<@', '\u200b<@', text)
+
+BACKTICK_RUN_RE = re.compile(r'`{3,}')
+
+def neutralize_code_fences(text: str) -> str:
+    """
+    Break runs of three or more backticks with zero-width spaces so
+    server-controlled text cannot close the Discord fenced block early.
+    """
+    return BACKTICK_RUN_RE.sub(
+        lambda m: '\u200b'.join(m.group(0)[i:i + 2] for i in range(0, len(m.group(0)), 2)),
+        text)
+
+MARKDOWN_ESCAPE_RE = re.compile(r'([\\\*_~`[\]|])')
+
+def escape_discord_markdown(text: str) -> str:
+    """
+    Escape Discord markdown metacharacters so server-controlled URLs in the
+    link footer cannot render as fake links, spoilers or formatting.
+    """
+    return MARKDOWN_ESCAPE_RE.sub(r'\\\1', text)
+
 def transliterate_emojis(text):
     """
     Transliterates common emojis and shortcodes into equivalent ASCII smileys.

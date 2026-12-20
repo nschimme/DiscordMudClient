@@ -12,7 +12,7 @@ from .config import MUD_HOST, MUD_PORT, MUD_SCHEME, MUD_PATH, MAX_INPUT_LENGTH, 
 from .protocol import Telnet, DecompressionError
 from .session import MudSession, SessionManager
 from .commands import MudCommands
-from .utils import parse_mud_url
+from .utils import parse_mud_url, suppress_discord_mentions
 from .connection import connect_mud
 
 class DiscordMudClient(commands.Bot):
@@ -88,7 +88,16 @@ class DiscordMudClient(commands.Bot):
                     raw_text = session.protocol.feed(data)
                     if raw_text or getattr(session, 'bell_pending', False):
                         if raw_text:
-                            session.buffer = (session.buffer + raw_text)[-MAX_BUFFER_SIZE:]
+                            raw_text = suppress_discord_mentions(raw_text)
+                            combined = session.buffer + raw_text
+                            if session.sending:
+                                new_buffer = combined[-MAX_BUFFER_SIZE * 4:]
+                            else:
+                                new_buffer = combined[-MAX_BUFFER_SIZE:]
+                            # Track dropped characters so the worker can still
+                            # advance past chunks that were partially truncated
+                            session.buffer_offset += len(combined) - len(new_buffer)
+                            session.buffer = new_buffer
                         await session.msg_queue.put(True)
                 except DecompressionError as e:
                     self.log_event(user_id, username, f"Decompression error: {e}")
